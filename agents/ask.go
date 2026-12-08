@@ -24,6 +24,11 @@ type AskBuilder struct {
 	// 结果，仅重发失败那次 LLM 请求，不改动既有上下文。
 	reuseHistory bool
 
+	// source 是本次落盘 user 消息的来源标记（见 session.Message.Source）。
+	// 空值为普通用户发言；后台回灌（如收割汇总）传入 session.SourceHarvestReport，
+	// 使落盘消息在轮次切分与界面渲染里都不被当成用户提问。
+	source string
+
 	// onAnyEvent 在执行循环发射每个 ReactEvent 时触发（先于类型特定处理器 onEvent）。
 	// daemon 用它跟踪跨子智能体转发事件中的 agent_name。
 	onAnyEvent []func(events.ReactEvent)
@@ -345,6 +350,13 @@ func (b *AskBuilder) WithImages(imgs []session.ImageBlock) *AskBuilder {
 // 驱动一次循环。question 与 images 在该模式下不参与持久化。
 func (b *AskBuilder) ReuseHistory() *AskBuilder {
 	b.reuseHistory = true
+	return b
+}
+
+// WithSource 标记本次落盘 user 消息的来源（见 session.Message.Source）。
+// 后台回灌消息传入 session.SourceHarvestReport，避免被当成用户发言。
+func (b *AskBuilder) WithSource(source string) *AskBuilder {
+	b.source = source
 	return b
 }
 

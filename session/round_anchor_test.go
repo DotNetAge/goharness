@@ -65,6 +65,30 @@ func TestGetRoundRangeIgnoresAskAnswerAsBoundary(t *testing.T) {
 	}
 }
 
+// 子代理收割汇总 / 送达失败说明由后台回灌主会话，协议角色是 user 但内容是
+// 喂给主模型的上下文，不是用户发言：否则刷新后会凭空多出一轮，还会冒充用户气泡。
+func TestGetRoundRangeIgnoresHarvestReportAsBoundary(t *testing.T) {
+	active := []Message{
+		{Role: "user", Content: "把任务拆给子代理去做", Timestamp: 400},
+		{Role: "assistant", Content: "已派发 go-programmer", Timestamp: 401},
+		{Role: "user", Content: "[系统收割] go-programmer 结果：…", Timestamp: 402, Source: SourceHarvestReport},
+		{Role: "assistant", Content: "子任务已完成，结论如下", Timestamp: 403},
+		{Role: "user", Content: "再跟进一下细节", Timestamp: 404},
+	}
+
+	s := &Session{}
+	roundEnd, err := s.getRoundRange(0, active)
+	if err != nil {
+		t.Fatalf("取轮范围失败: %v", err)
+	}
+	if roundEnd != 4 {
+		t.Fatalf("收割汇总不能切轮：应止于 index 4，实际 %d", roundEnd)
+	}
+	if _, err := s.getRoundRange(2, active); err == nil {
+		t.Fatal("收割汇总不应被当作轮次起点")
+	}
+}
+
 // 改动前落盘的旧格式视觉注入（无来源标记、正文是旧文案、带图）同样不是用户发言：
 // 否则历史会话刷新后会多切一轮，撤销轮次还会截在轮中间。
 func TestGetRoundRangeIgnoresLegacyVisionInjection(t *testing.T) {

@@ -96,7 +96,7 @@ func (rt *Runtime) runWithGoAgent(b *AskBuilder) (*RunResult, error) {
 			// 上下文对 LLM 完整可见）；缺失 ToolCallID 时（异常兜底）退回旧的
 			// user 消息注入方式。
 			ts := time.Now().Unix()
-			msg := session.Message{Role: "user", Content: b.question, Images: b.images, Timestamp: ts}
+			msg := session.Message{Role: "user", Content: b.question, Images: b.images, Source: b.source, Timestamp: ts}
 			if pendingAsk := b.session.TakePendingAskUser(); pendingAsk != nil {
 				// 本条是「回答挂起的提问」，不是新的一轮提问。正常路径以 AskUser
 				// 工具结果落库（role=tool 本就不是轮边界）；只有写入闸门降级成

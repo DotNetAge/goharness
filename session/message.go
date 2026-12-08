@@ -48,7 +48,9 @@ type Message struct {
 	//   "tool_vision"——工具读取的图片以视觉附件形式注入，内容不是用户写的，
 	//                  前端应渲染成工具产出而不是用户气泡；
 	//   "task_board_nudge"——宿主机追加的任务板提醒，只在请求与历史里生效，
-	//                  界面不渲染（它是对模型说的话，不是对用户说的话）。
+	//                  界面不渲染（它是对模型说的话，不是对用户说的话）；
+	//   "harvest_report"——子代理收割结果汇总 / 送达失败说明，由后台回灌主会话，
+	//                  是对模型说的上下文，不是用户发言。
 	Source string `json:"source,omitempty" yaml:"source,omitempty"`
 }
 
@@ -62,6 +64,10 @@ const (
 	// AskUser 的工具结果落库，本就不构成轮边界；只有写入闸门降级（重复应答、
 	// 缺 ToolCallID）时才落成 user 消息，靠这个标记继续维持「同一轮」语义。
 	SourceAskAnswer = "ask_answer"
+	// SourceHarvestReport 标记子代理收割结果汇总 / 送达失败说明：由收割轮询器
+	// 后台回灌主会话，喂给主模型继续推进并转述结局；协议上借 user 通道落库，
+	// 内容由宿主生成，不是用户发言，不构成轮边界。
+	SourceHarvestReport = "harvest_report"
 	// ToolVisionPrefix 是工具视觉附件消息的固定开头，只用于给模型和用户看的文案。
 	// 来源判定优先走结构标记（Message.Origin / Source）；文本前缀只在识别
 	// 改动前已落盘的旧数据时作为兜底，见 Message.IsLegacyVisionInjection。
@@ -104,7 +110,7 @@ func (m Message) IsRoundAnchor() bool {
 		return false
 	}
 	switch m.Source {
-	case SourceToolVision, SourceTaskBoardNudge, SourceAskAnswer:
+	case SourceToolVision, SourceTaskBoardNudge, SourceAskAnswer, SourceHarvestReport:
 		return false
 	}
 	if m.IsLegacyVisionInjection() {
