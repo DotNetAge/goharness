@@ -1,6 +1,9 @@
 package events
 
 type AskUserQuestion struct {
+	// ID 是问题标识：一次调用提问多题时，答案按它对齐回对应问题。
+	// 单题或旧客户端可为空（此时按数组下标对齐）。
+	ID          string   `json:"id,omitempty"`
 	Question    string   `json:"question"`
 	Options     []string `json:"options,omitempty"`
 	MultiSelect bool     `json:"multi_select"`

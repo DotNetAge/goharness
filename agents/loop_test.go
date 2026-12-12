@@ -313,7 +313,7 @@ func TestExecAskUserPending(t *testing.T) {
 	rt := newTestRuntimeWithTools(t, []tools.FuncTool{askUser})
 	sess := newTestSession(t)
 
-	rt.llmClient = newMockLLMClient(toolCallStream("call_1", "AskUser", `{"question":"你好吗？"}`, "tool_calls"))
+	rt.llmClient = newMockLLMClient(toolCallStream("call_1", "AskUser", `{"question":"你好吗？","options":["好","不好"]}`, "tool_calls"))
 
 	rec := &eventRecorder{}
 	result, err := rt.Ask("test-agent", "问候用户", sess).
@@ -842,7 +842,7 @@ func TestExecAskUserPending_回答不产生重复工具应答(t *testing.T) {
 	sess := newTestSession(t)
 
 	// 第一轮：LLM 调用 AskUser，本轮以 ask_user_pending 终止。
-	rt.llmClient = newMockLLMClient(toolCallStream("call_1", "AskUser", `{"question":"选哪个？"}`, "tool_calls"))
+	rt.llmClient = newMockLLMClient(toolCallStream("call_1", "AskUser", `{"question":"选哪个？","options":["A","B"]}`, "tool_calls"))
 	if _, err := rt.Ask("test-agent", "先问我", sess).Run(); err != nil {
 		t.Fatalf("第一轮期望无错误，得到: %v", err)
 	}

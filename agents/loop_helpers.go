@@ -162,7 +162,7 @@ func buildAllToolDefinitions(registry tools.ToolRegistry, exclude map[string]boo
 		}
 		out = append(out, gochatcore.Tool{
 			Name:        info.Name,
-			Description: info.Description,
+			Description: toolDescription(info),
 			Parameters:  paramsJSON,
 		})
 	}

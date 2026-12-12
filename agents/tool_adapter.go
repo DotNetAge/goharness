@@ -32,13 +32,10 @@ type PermissionRequestDetails struct {
 
 // AskUserRequestDetails 是用户提问挂起请求（kind="ask_user"）的 Details 载体，
 // 由 funcToolAdapter 在检测到 AskUser 调用时填充，事件桥接器据它合成 AskUserPending 事件。
+// 一次调用可带多题：Questions 原样透传，前端整组渲染、整组提交。
 type AskUserRequestDetails struct {
-	// Question 是向用户提出的澄清性问题。
-	Question string
-	// Options 是可选的答案选项列表（开放式问题为空）。
-	Options []string
-	// MultiSelect 表示是否允许用户选择多个选项。
-	MultiSelect bool
+	// Questions 是本次调用要问的全部问题（已归一化，ID 非空、选项已去重）。
+	Questions []events.AskUserQuestion
 }
 
 // funcToolAdapter 将 goharness 的 tools.FuncTool 适配为 goagent 的 ToolCall：
@@ -70,13 +67,22 @@ func (a *funcToolAdapter) Name() string {
 	return a.tool.Info().Name
 }
 
-// Description 返回工具描述；Prompt 非空时合并（旧核 ToolInfo.Prompt 同样面向 LLM）。
-func (a *funcToolAdapter) Description() string {
-	info := a.tool.Info()
+// toolDescription 合并工具描述与 Prompt（ToolInfo.Prompt 面向 LLM，与
+// Description 同属请求前缀，两处装配必须同口径）。
+//
+// 活路径（funcToolAdapter.Description）与压缩请求（buildAllToolDefinitions）
+// 都走这里：压缩请求曾经只取 Description，导致 AskUser 等工具的 Prompt 纪律
+// 在压缩上下文里凭空消失，模型按缺说明的工具定义续写。
+func toolDescription(info *tools.ToolInfo) string {
 	if info.Prompt == "" {
 		return info.Description
 	}
 	return info.Description + "\n\n" + info.Prompt
+}
+
+// Description 返回工具描述；Prompt 非空时合并（旧核 ToolInfo.Prompt 同样面向 LLM）。
+func (a *funcToolAdapter) Description() string {
+	return toolDescription(a.tool.Info())
 }
 
 // Parameters 返回 JSON Schema 形式的参数定义：RawSchema 优先（MCP 工具完整透传），
@@ -152,7 +158,12 @@ func (a *funcToolAdapter) Execute(ctx context.Context, args json.RawMessage) (st
 // adaptAskUserCall 将 AskUser 工具调用转为 goagent 挂起请求。
 // 由换核装配层在 goagent LoopHook / 执行器路由处调用：检测到 LLM 调用名为
 // "AskUser" 的工具时，不执行工具，直接返回 ask_user 挂起请求（Details 携带
-// 问题与选项，供事件桥接器合成 AskUserPending 事件）。
+// 问题列表，供事件桥接器合成 AskUserPending 事件）。
+//
+// 参数不合格时**不挂起**：返回普通工具错误，循环会落一条 tool 消息让模型
+// 自纠（下一轮自己补参数）。挂起是特权——只有合法请求才能中断用户。
+// 这条校验是权威闸门：schema 说明只是引导，模型没读到时靠它兜底，
+// 否则前端会弹出一个没有问题的空表单。
 func adaptAskUserCall(ctx context.Context, args json.RawMessage) (string, error) {
 	params := map[string]any{}
 	if len(args) > 0 {
@@ -160,21 +171,13 @@ func adaptAskUserCall(ctx context.Context, args json.RawMessage) (string, error)
 			return "", fmt.Errorf("工具 AskUser 参数解析失败: %w", err)
 		}
 	}
-	details := &AskUserRequestDetails{}
-	if q, ok := params["question"].(string); ok {
-		details.Question = q
+	questions, err := tools.ParseAskUserQuestions(params)
+	if err != nil {
+		return "", err
 	}
-	if opts, ok := params["options"].([]any); ok {
-		for _, o := range opts {
-			if s, ok := o.(string); ok {
-				details.Options = append(details.Options, s)
-			}
-		}
-	}
-	if ms, ok := params["multiSelect"].(bool); ok {
-		details.MultiSelect = ms
-	}
-	return "", goagent.NewAskUserRequest(ctx, "AskUser", "", args, details)
+	return "", goagent.NewAskUserRequest(ctx, "AskUser", "", args, &AskUserRequestDetails{
+		Questions: questions,
+	})
 }
 
 // toolExecutorAdapter 将 goharness 的 tools.ToolRegistry 整体适配为

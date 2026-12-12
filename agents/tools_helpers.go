@@ -2,7 +2,6 @@ package agents
 
 import (
 	"encoding/json"
-	"strings"
 	"time"
 
 	gochatcore "github.com/DotNetAge/gochat/core"
@@ -97,56 +96,17 @@ func eventResultMeta(metadata any) map[string]any {
 	return nil
 }
 
-// findAskUserInvocation 在调用列表中查找 AskUser 工具调用。
-// 若未找到则返回 nil。
-func findAskUserInvocation(invocs []hooks.ToolCallInvocation) *hooks.ToolCallInvocation {
-	for i := range invocs {
-		if invocs[i].Name == "AskUser" {
-			return &invocs[i]
-		}
+// summarizeAskQuestions 生成挂起提问的一行摘要（落盘 / 日志 / 前端提示用）。
+// 单题直接用题干；多题用分号连接，保证排障时能一眼看出问了什么。
+func summarizeAskQuestions(qs []events.AskUserQuestion) string {
+	if len(qs) == 0 {
+		return ""
 	}
-	return nil
-}
-
-// buildAskUserPendingData 从 AskUser 参数中提取问题数据，并构造供前端展示的 AskUserPendingData。
-func buildAskUserPendingData(args map[string]any) events.AskUserPendingData {
-	question, _ := args["question"].(string)
-	multi, _ := args["multiSelect"].(bool)
-	if v, ok := args["multi_select"].(bool); ok {
-		multi = v
+	out := qs[0].Question
+	for _, q := range qs[1:] {
+		out += "；" + q.Question
 	}
-
-	q := events.AskUserQuestion{
-		Question:    question,
-		MultiSelect: multi,
-	}
-	if opts, ok := args["options"].([]any); ok {
-		for _, o := range opts {
-			if label := askUserOptionLabel(o); label != "" {
-				q.Options = append(q.Options, label)
-			}
-		}
-	}
-	return events.NewAskUserPendingData([]events.AskUserQuestion{q})
-}
-
-// askUserOptionLabel 归一化单个选项。schema 已声明元素为 string，但历史模型
-// 或未遵守 schema 的供应商仍会传 {label, description} 对象；这里兼容对象，
-// 避免把已经给出的选项静默丢弃。
-func askUserOptionLabel(o any) string {
-	switch v := o.(type) {
-	case string:
-		return strings.TrimSpace(v)
-	case map[string]any:
-		for _, key := range []string{"label", "text", "value", "name"} {
-			if s, ok := v[key].(string); ok {
-				if label := strings.TrimSpace(s); label != "" {
-					return label
-				}
-			}
-		}
-	}
-	return ""
+	return out
 }
 
 // buildParamSchema 将 Parameter 切片转换为 LLM 工具定义所需的 JSON Schema 格式。

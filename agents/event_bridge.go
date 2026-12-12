@@ -387,15 +387,15 @@ func (br *eventBridge) handleSuspend(req *goagent.ExternalInputRequest) {
 	case "ask_user":
 		br.suspendKind = "ask_user"
 		details, _ := req.Details.(*AskUserRequestDetails)
-		if details == nil {
-			details = &AskUserRequestDetails{}
+		if details == nil || len(details.Questions) == 0 {
+			// 防御：适配层已把空提问挡在挂起之前，这里不应到达。
+			// 到达说明参数链路异常，宁可当作普通错误收尾，也不给用户弹空表单。
+			br.suspendKind = ""
+			br.emit(events.Error, "AskUser 参数异常：没有可展示的问题，本次提问已取消")
+			return
 		}
 		data := events.AskUserPendingData{
-			Questions: []events.AskUserQuestion{{
-				Question:    details.Question,
-				Options:     details.Options,
-				MultiSelect: details.MultiSelect,
-			}},
+			Questions: details.Questions,
 			// ToolCallID 供恢复路径以 AskUser 工具结果消息补全协议
 			ToolCallID: req.ToolCallID,
 		}
@@ -412,7 +412,7 @@ func (br *eventBridge) handleSuspend(req *goagent.ExternalInputRequest) {
 		// 回答并以 AskUser 工具结果消息补全协议；提问通知在桥接器直接发射。
 		br.b.session.SetPendingAskUser(session.PendingAskUser{
 			ToolCallID: req.ToolCallID,
-			Question:   details.Question,
+			Question:   summarizeAskQuestions(details.Questions),
 		})
 		br.emit(events.AskUserPending, data)
 		br.emit(events.TaskSummary, events.TaskSummaryData{

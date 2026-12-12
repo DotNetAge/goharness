@@ -112,57 +112,6 @@ func TestFailedToolResult(t *testing.T) {
 	assert.True(t, tr.Duration >= 20*time.Millisecond)
 }
 
-// TestFindAskUserInvocation 验证在调用列表中查找 AskUser。
-func TestFindAskUserInvocation(t *testing.T) {
-	invocs := []hooks.ToolCallInvocation{
-		{ID: "tc1", Name: "Grep"},
-		{ID: "tc2", Name: "AskUser"},
-	}
-	found := findAskUserInvocation(invocs)
-	require.NotNil(t, found)
-	assert.Equal(t, "tc2", found.ID)
-}
-
-// TestFindAskUserInvocationNotFound 验证未找到 AskUser 时返回 nil。
-func TestFindAskUserInvocationNotFound(t *testing.T) {
-	invocs := []hooks.ToolCallInvocation{
-		{ID: "tc1", Name: "Grep"},
-	}
-	found := findAskUserInvocation(invocs)
-	assert.Nil(t, found)
-}
-
-// TestBuildAskUserPendingData 验证从参数构造 AskUserPendingData。
-func TestBuildAskUserPendingData(t *testing.T) {
-	args := map[string]any{
-		"question":    "choose one",
-		"multiSelect": true,
-		"options":     []any{"a", "b", "c"},
-	}
-	data := buildAskUserPendingData(args)
-	require.Len(t, data.Questions, 1)
-	assert.Equal(t, "choose one", data.Questions[0].Question)
-	assert.True(t, data.Questions[0].MultiSelect)
-	assert.Equal(t, []string{"a", "b", "c"}, data.Questions[0].Options)
-}
-
-// TestBuildAskUserPendingDataObjectOptions 验证对象选项兼容：
-// 模型若传 {label, description}，不能静默丢掉。
-func TestBuildAskUserPendingDataObjectOptions(t *testing.T) {
-	args := map[string]any{
-		"question":     "choose one",
-		"multi_select": true,
-		"options": []any{
-			map[string]any{"label": "A", "description": "first"},
-			map[string]any{"text": "B"},
-		},
-	}
-	data := buildAskUserPendingData(args)
-	require.Len(t, data.Questions, 1)
-	assert.True(t, data.Questions[0].MultiSelect)
-	assert.Equal(t, []string{"A", "B"}, data.Questions[0].Options)
-}
-
 // TestBuildParamSchema 验证参数 schema 构造。
 func TestBuildParamSchema(t *testing.T) {
 	params := []tools.Parameter{
